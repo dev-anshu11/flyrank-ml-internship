@@ -1,0 +1,14 @@
+{
+  "rule": "score = impressions_prev_30d x (days_since_last_update >= 91) x (impressions_prev_30d >= 100)",
+  "reason_code": "stale_with_demand",
+  "rows": 30000,
+  "flagged": 7025,
+  "slice_pages_for_signal_checks": 18010,
+  "signal_1_staleness_verdict": "MIXED",
+  "signal_2_prior_demand_verdict": "CONFIRMED (stake, not odds)",
+  "stale_vs_fresh_gap_pp": 2.11,
+  "declined_share_all_flagged": 0.6286,
+  "declined_share_top_50": 0.46,
+  "declined_share_top_100": 0.44,
+  "note": "graded with outcome AFTER ranking; outcome never used in the score"
+}
