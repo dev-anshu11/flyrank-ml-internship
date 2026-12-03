@@ -1,1 +1,21 @@
-
+{
+  "rows": 30000,
+  "queued_pages": 7025,
+  "review_batch_pages": 50,
+  "stale_days_threshold": 91,
+  "min_impressions_threshold": 100,
+  "top_quartile_impression_cutoff": 2868.0,
+  "base_rate_down": 0.5420666666666667,
+  "top_k": 50,
+  "top_k_share_down": 0.46,
+  "top_k_lift_over_base": 0.8486041077358258,
+  "stale_minus_fresh_down_share": 0.09642273333247853,
+  "evaluation_note": "in-sample sanity check; not a forecast",
+  "archetype_counts": {
+    "A1_stale_high_traffic": 1757,
+    "A2_stale_mid_traffic": 5268,
+    "A3_stale_low_traffic": 2320,
+    "A4_recently_updated": 20655
+  },
+  "cost_value_assumptions_are_illustrative": true
+}
