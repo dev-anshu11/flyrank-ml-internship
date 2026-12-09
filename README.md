@@ -1,161 +1,195 @@
-# Which pages should a content team review first?
+# FlyRank Content Refresh Decision-Support Agent
 
-*Content refresh ranking for the Fly Rank ML internship (ML-02)*
+A reproducible Python workflow that helps content and SEO teams decide **which existing pages to inspect first** when search performance is declining.
 
-A content team can't review 30,000 pages. This notebook ranks pages from 32 clients by impressions lost. It's a rule-based baseline in Python, not a model.
+This project is a **human-in-the-loop decision-support agent**, not an autonomous publishing agent or a chat-based assistant. It prepares page-level features, creates a transparent rule baseline, trains and evaluates classification models, and exports a ranked refresh queue with reason codes and reports. A person must review every recommendation before taking action.
 
-**Notebook:** [w01_research_question.ipynb](https://github.com/dev-anshu11/flyrank-ml-internship/blob/main/work/notebooks/w01_research_question.ipynb)
+- **Repository:** https://github.com/dev-anshu11/flyrank-ml-internship
+- **Live case-study paper:** https://dev-anshu11.github.io/flyrank-ml-internship/
+- **Data:** bundled anonymized starter dataset; see [DATA_USE.md](DATA_USE.md).
 
-**What I found.** 1,205 pages had an `avg_position` of 0, which the data dictionary says means no position data. All 1,205 were tagged `top_3`, and the median one had 1 impression in 90 days. I set the zeros to missing and relabeled those pages `unknown`. `top_3` dropped from 2,321 pages to 1,116.
+## 1. What it does and who it is for
 
-**How I ranked.** I took the pages labeled `down` (impressions fell by more than 20% between the previous 30 days and the last 30 days) with a known position, which is 16,254 of 30,000 pages. I scored them by impressions lost, so a page falling from 5,000 to 3,000 outranks one falling from 10 to 5. I kept each client's top 2 pages with a loss of at least 1,000 impressions, which gives 41 pages from 21 clients. The 1,000 cutoff is my choice, not something the data tells me.
+**Intended users:** content strategists, SEO analysts, and editorial teams who have more pages to review than they can manually inspect at once.
 
-**Limits.** It only describes pages that already fell, so it doesn't predict anything. I didn't use clicks, because 44% of pages had zero clicks in 90 days. No one has reviewed the list.
+The workflow:
+1. Reads the bundled anonymized page-level dataset.
+2. Cleans fields and builds model features and a declining-performance label.
+3. Produces a readable rule-based baseline for comparison.
+4. Trains Logistic Regression, Decision Tree, and Random Forest using a client-holdout split.
+5. Evaluates the models and exports a ranked queue, confidence/action groupings, charts, and a Markdown report.
 
----
+The output is a prioritised **review queue**. It does not edit, rewrite, publish, or automatically remove content.
 
-**Applied Search Intelligence: Google Search Ranking & Discoverability**
+## 2. Setup
 
-This is the starting point for the FlyRank ML Internship. You **clone it into your own public
-repo** (one click — *Use this template*), build everything there, and submit that repo URL on
-each assignment in your portal — it's your workspace, your submission, and your portfolio all
-at once. The rhythm is simple: do the work, commit it, submit on the card. Done.
+### Requirements
+- Python 3.10 or newer recommended.
+- Git.
+- A terminal (PowerShell on Windows, Terminal on macOS/Linux).
+- Packages listed in [requirements.txt](requirements.txt).
 
-Everything here runs on a small **anonymized** slice of real FlyRank search data. No credentials,
-no private client data, no setup headaches.
+### Clone and install
 
-> **New here?** Two reads: **[SETUP.md](SETUP.md)** (GitHub, Colab, and data access — ten
-> minutes, with every silent pitfall flagged), then **[GUIDE.md](GUIDE.md)** (every file
-> explained, what to edit vs. leave alone, and where your own work goes — five minutes).
+~~~bash
+git clone https://github.com/dev-anshu11/flyrank-ml-internship.git
+cd flyrank-ml-internship
 
----
+python -m venv .venv
+~~~
 
-## Quickstart — first win in 2 minutes
+Activate the environment:
 
-The fastest path is Google Colab (one click, zero install). Open Notebook 1 and run all cells:
+**Windows PowerShell**
+~~~powershell
+.venv\Scripts\Activate.ps1
+~~~
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/notebooks/01_first_look_and_discovery.ipynb?flush_cache=true)
- **Week 1 — Run it, then discover a real truth yourself**
+**macOS / Linux**
+~~~bash
+source .venv/bin/activate
+~~~
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/notebooks/02_your_first_readable_model.ipynb?flush_cache=true)
- **Week 2 — The model is just a rule you can read**
+Install dependencies:
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/notebooks/03_working_with_the_full_release.ipynb?flush_cache=true)
- **Weeks 3+ — The full release (~79M rows) via DuckDB, no download needed** — hosted at
- [`FlyRank/internship-warehouse`](https://huggingface.co/datasets/FlyRank/internship-warehouse) (gated: request access + accept the data-use terms, approval is instant)
+~~~bash
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+~~~
 
----
+The repository is designed to run against the bundled anonymized starter CSV at data/raw/content_refresh_anonymized.csv. No API key or private client export is required for this local sample workflow. If that file is absent, stop and check the repository/data-use instructions; do not substitute private production data.
 
-## Your assignment notebooks — open, fill, save, done
+## 3. Usage
 
-Every assignment is one pre-named skeleton notebook in `work/notebooks/`. Click its badge,
-fill the sections in order, then **File → Save a copy in GitHub → OK** — the dialog is
-already pre-filled with your repo and the right path.
+Run the complete workflow from the repository root:
 
-> **The badges know whose repo they're in.** About 30 seconds after you create your copy, an
-> automatic commit ("Point Colab badges at this copy") rewires every badge in it to open
-> **your** notebooks — with your saved work — instead of the shared read-only ones. Reading
-> this on the shared starter page? The badges below open blank previews; make your copy
-> first ([SETUP.md](SETUP.md), Moment 1).
-
-| Week | Card | Notebook | Open |
-|---|---|---|---|
-| 1 | ML-02 | `w01_research_question` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w01_research_question.ipynb?flush_cache=true) |
-| 2 | ML-03 | `w02_ml_task_framing` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w02_ml_task_framing.ipynb?flush_cache=true) |
-| 3 | ML-04 | `w03_data_contract` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w03_data_contract.ipynb?flush_cache=true) |
-| 3 | ML-05 | `w03_feature_leakage_check` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w03_feature_leakage_check.ipynb?flush_cache=true) |
-| 4 | ML-06 | `w04_signal_audit` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w04_signal_audit.ipynb?flush_cache=true) |
-| 4 | ML-07 | `w04_baseline_score` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w04_baseline_score.ipynb?flush_cache=true) |
-| 5 | ML-08 | `w05_model` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w05_model.ipynb?flush_cache=true) |
-| 6 | ML-09 | `w06_validation_audit` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w06_validation_audit.ipynb?flush_cache=true) |
-| 7 | ML-10 | `w07_action_playbook` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/w07_action_playbook.ipynb?flush_cache=true) |
-| 8 | ML-11 | `capstone` | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/dev-aryan24/flyrank_ml/blob/main/work/notebooks/capstone.ipynb?flush_cache=true) |
-
-Badges not opening *your* copy? Colab's built-in opener always works: **File → Open notebook
-→ GitHub tab** → paste `github.com/you/your-repo` → pick the notebook.
-
-### Prefer local?
-
-```bash
-git clone <this-repo-url>
-cd flyrank-ml-internship-starter
-pip install -r requirements.txt          # or: uv pip install -r requirements.txt
+~~~bash
 python scripts/run_all.py
-```
+~~~
 
-That runs the whole pipeline on the bundled sample and writes results to `outputs/`.
+The runner executes these stages in order:
 
----
+| Stage | Script | Purpose |
+|---|---|---|
+| 1 | scripts/01_prepare_features.py | Clean data, build features, define the target label |
+| 2 | scripts/02_baseline_score.py | Create a transparent rule-based baseline |
+| 3 | scripts/03_train_model.py | Train Logistic Regression, Decision Tree, and Random Forest |
+| 4 | scripts/04_evaluate_and_export.py | Evaluate models and export queue, charts, and Markdown report |
+| 5 | scripts/05_build_pdf_report.py | Build a shareable PDF report |
 
-## What you get
+Useful outputs are written under outputs/, including:
+- model_report.md — model comparison and queue summary.
+- refresh_queue.csv — generated ranked queue (when the pipeline completes).
+- summary.json and model metrics JSON — machine-readable summaries.
+- charts/ — evaluation and queue charts.
+- flyrank_refresh_model_results.pdf — generated PDF summary.
 
-| Path | What it is |
-|---|---|
-| `notebooks/` | Week 1–2 **first-win notebooks** (Colab-ready). Start here. |
-| `scripts/01–05` + `run_all.py` | The runnable reference pipeline: prepare → baseline → train → evaluate → PDF. |
-| `data/raw/content_refresh_anonymized.csv` | The anonymized starter dataset (~30k pages). |
-| `outputs/` | Example outputs so you can see the **target shape** (`model_report.md`, `refresh_queue_sample.csv`, `charts/`). |
-| `work/` | **Your space.** Lane experiments and your capstone live here — see `work/README.md`. |
-| `docs/` | The core docs + the data dictionary (see below). |
+To inspect the saved example evaluation without rerunning the pipeline, open [outputs/model_report.md](outputs/model_report.md).
 
-### Read these (in `docs/`)
+## 4. Example use
 
-1. **`ml-core-foundation-framework.md`** — the first-principles map of ML as a whole system. The backbone of the live sessions.
-2. **`ml-intern-dataset-and-lane-guide.md`** — how to use the data safely, the capstone workflow, and the analysis "lanes" you can pick from.
-3. **`intern-free-tooling-guide.md`** — the zero-budget tool stack (Python, Colab, free AI assistants). You never need to pay for anything.
-4. **`data-dictionary.md`** — all 44 columns: meaning, scale, and gotchas. Keep it open while you work.
+After the pipeline completes, open outputs/refresh_queue.csv in Excel, a spreadsheet viewer, or Python. Review the highest-ranked rows first, inspect the reason codes and source metrics, and verify each page manually before assigning editorial work.
 
----
+Example Python inspection:
 
-## The pipeline (what `run_all.py` does)
+~~~python
+import pandas as pd
 
-```text
-01_prepare_features.py   clean + build the feature vector, define the label
-02_baseline_score.py     a transparent hand-rule "fix this first" score
-03_train_model.py        logistic regression, decision tree, random forest (client-holdout split)
-04_evaluate_and_export.py  ranked queue + charts + Markdown report
-05_build_pdf_report.py   a shareable PDF summary
-```
+queue = pd.read_csv("outputs/refresh_queue.csv")
+print(queue.head(10).to_string(index=False))
+~~~
 
-On the bundled sample, the learned model clearly beats the hand-written rule at picking the right
-pages to review first (**Precision@50 ≈ 0.24 → 0.74**; the model number can land 0.68–0.74
-depending on library versions — the ~3x lift is the point). The notebooks compute these numbers
-live, so they always reflect the current data and environment.
+The exact columns are defined by the generated queue. Do not assume that a score is a guaranteed probability of traffic loss or a promise of recovery.
 
-**Teaching point:** the model is the capstone, but the *workflow* is the lesson —
-`problem framing → data cleaning → baseline → first model → evaluation → explainable recommendation`.
+## 5. Architecture
 
----
+~~~text
+Anonymized page-level CSV
+          |
+          v
+01_prepare_features.py
+(cleaning, features, target label)
+          |
+          +------------------------------+
+          |                              |
+          v                              v
+02_baseline_score.py             03_train_model.py
+(transparent rule)               (client-holdout model training)
+          |                              |
+          +---------------+--------------+
+                          v
+               04_evaluate_and_export.py
+               (metrics + ranked queue)
+                          |
+              +-----------+-----------+
+              |           |           |
+              v           v           v
+           CSV queue    Charts     Markdown report
+                          |
+                          v
+                 05_build_pdf_report.py
+                          |
+                          v
+                      PDF report
 
-## Data safety (read `DATA_USE.md`)
+Human reviewer -> checks context -> decides whether to refresh
+~~~
 
-- Only the small **anonymized** CSV ships here — no client names, domains, URLs, titles, or keywords.
-- **Never** add raw private client data to this repo or your fork. Need more data? Request an approved
-  release from your mentor — never export it yourself.
-- Don't paste client data into third-party AI tools.
-- Frame every result as **observed / measured / directional / decision-support** — never
-  "I predicted Google's algorithm."
+**Design decision:** retain a transparent rule baseline alongside the learned model. This makes it possible to compare a simple, explainable prioritisation rule with model-based ranking rather than treating a model score as unquestionable truth.
 
-The `.gitignore` blocks datasets by default, and CI fails any commit that includes a dataset.
+## 6. Evaluation results
 
----
+The checked-in [model report](outputs/model_report.md) records this evaluation on 30,000 rows from the bundled anonymized starter dataset, with a client-holdout split:
 
-## Assignments & schedule
+| Model | ROC AUC | Average precision | Precision@50 | Recall | F1 |
+|---|---:|---:|---:|---:|---:|
+| Decision Tree | 0.742 | 0.575 | 0.540 | 0.716 | 0.634 |
+| Logistic Regression | 0.700 | 0.522 | 0.400 | 0.567 | 0.566 |
+| Random Forest | **0.750** | **0.618** | **0.740** | **0.744** | **0.640** |
+| Rule baseline | 0.627 | 0.468 | 0.240 | — | — |
 
-Weekly assignments, live events, and the capstone live on **your portal board** (your
-enrollment email has your access link). This repo is the shared technical foundation they all
-build on — and the `skills/` folder here is the instruction library for your AI assistant
-(start at [skills/README.md](skills/README.md)).
+In this saved report, Random Forest was selected by Precision@50. Its recorded Precision@50 is 0.740, compared with 0.240 for the rule baseline. These are results from the repository's model-evaluation workflow; they should not be interpreted as proof of production impact.
 
-**First time with GitHub?** You need exactly four things (full walkthrough: [SETUP.md](SETUP.md)):
-1. A free account at github.com.
-2. Your own copy of this repo: **Use this template → Create a new repository** → public.
-   (One click — brings the notebooks, `work/`, and the CI leak-guard with it.)
-3. In Colab: *File → Save a copy in GitHub* — opened from your copy's badges, the dialog is
-   already pre-filled with your repo and path, so it's just OK (Colab handles auth).
-4. That's your submission repo — share its **github.com/you/your-repo** URL with Assignment 1
-   (never a colab.research.google.com or drive.google.com link).
+**Version 2 evaluation disclosure:** I did not find a separate, clearly labelled v2 agent-evaluation artifact in the repository when preparing this README. The table above is the verified model report currently checked in, not a claim that a distinct v2 agent benchmark was completed. Add a separately reproducible v2 evaluation and its protocol before claiming v2-specific performance.
 
----
+## 7. Limitations and guardrails
 
-*Track leads: Mirza Ašćerić (ML) · Hole (data engineering). Code under MIT (see `LICENSE`); data under `DATA_USE.md`.*
+- This is a decision-support pipeline, not an autonomous agent that takes actions on a website.
+- The dataset is an anonymized starter sample and may not represent a live client environment.
+- Model performance on this sample does not establish future performance, causal impact, or traffic recovery.
+- A ranked score is a prioritisation signal, not a guaranteed outcome.
+- Model outputs can reflect dataset coverage, label definition, and feature quality.
+- The saved report should be regenerated after code, data, or dependency changes; results can differ across environments.
+- A human must check page context, search intent, content quality, and business priorities before acting.
+- Never add private client names, URLs, queries, credentials, or raw production data to this public repository. Follow [DATA_USE.md](DATA_USE.md).
+
+## 8. Demo
+
+A 3–5 minute narrated live walkthrough should show:
+1. The project goal and intended user.
+2. The actual command python scripts/run_all.py running in a terminal.
+3. The generated queue and evaluation report.
+4. The design decision to keep the transparent rule baseline beside the model.
+5. The guardrail: the queue is a review aid and does not publish or change pages automatically.
+
+The video link will be added here after it is recorded and uploaded as an **unlisted YouTube video**.
+
+**Demo video:** Not recorded yet.
+
+## 9. Project structure
+
+~~~text
+data/           bundled anonymized sample data
+scripts/        reproducible pipeline stages
+outputs/        saved evaluation/report examples and generated artifacts
+work/           assignment notebooks and capstone work
+docs/           project and data documentation
+skills/         task-specific assistant instructions
+README.md       project documentation
+DATA_USE.md     data handling rules
+requirements.txt Python dependencies
+~~~
+
+## 10. Responsible use
+
+Use the queue to help decide **what to inspect first**, not to make editorial decisions automatically. Review the data, validate the page, and document the human decision. For context on the research question and findings, see the [live case-study paper](https://dev-anshu11.github.io/flyrank-ml-internship/).
